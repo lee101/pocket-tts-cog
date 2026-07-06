@@ -44,16 +44,19 @@ machine that fits `minVramGb`), `idleSeconds`, and optionally a URL-encoded
 `/openapi.json` on first boot. Deployed models scale to zero after the idle
 window and wake on the next prediction.
 
-## Benchmarks
+## Speed
 
-`bench.py` measures generation real-time-factor and first-chunk latency:
+Two image tags:
 
-```bash
-python bench.py --runs 5
-```
+- `:latest` — CPU torch, ~3.3GB, int8-quantized by default (~1.6x over fp32);
+  runs anywhere including the cheapest scale-to-zero machines.
+- `:cuda` — CUDA torch; the predictor auto-moves the model to GPU. Measured
+  **3.45x realtime on an RTX 5090** vs 0.82x single-thread CPU on the same
+  (busy) server — despite upstream docs calling the model CPU-only.
 
-See [ACCELERATION.md](ACCELERATION.md) for the RTX 5090 / CUDA notes and
-numbers.
+`bench.py` measures real-time-factor and first-chunk latency
+(`python bench.py --runs 5 --quantize`). Full numbers and the custom-kernel
+roadmap: [ACCELERATION.md](ACCELERATION.md).
 
 ## License
 

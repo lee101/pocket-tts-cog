@@ -30,3 +30,9 @@ jobs:
             docker tag ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:latest ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:"$tag"
             docker push ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:"$tag"
           fi
+      - name: Build and push CUDA variant
+        run: |
+          sed -i 's/gpu: false/gpu: true/' cog.yaml
+          sed -i '/--extra-index-url/d' requirements.txt
+          cog build -t ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:cuda
+          docker push ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:cuda

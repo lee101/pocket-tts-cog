@@ -1,10 +1,9 @@
 build:
   gpu: false
   python_version: "3.12"
-  python_packages:
-    - pocket-tts
-    - scipy
-    - pydantic>=2 # pocket-tts is pydantic-v2; needs cog >= 0.15 (old cog pins v1)
+  # requirements.txt pins CPU torch (the default CUDA wheel is ~10GB of dead
+  # weight for this CPU-first model) and pydantic v2 (needs cog >= 0.15).
+  python_requirements: requirements.txt
   system_packages:
     - ffmpeg
 predict: "predict.py:Predictor"

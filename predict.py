@@ -20,13 +20,22 @@ FORMATS = {"wav", "mp3", "opus"}
 
 class Predictor(BasePredictor):
     def setup(self):
-        # pocket-tts is CPU-first (~100M params, ~6x realtime on 2 cores).
-        # int8 dynamic quantization measures ~1.6x faster generation (see
-        # ACCELERATION.md); POCKET_TTS_QUANTIZE=0 opts back into fp32.
-        # POCKET_TTS_THREADS overrides the library's single-thread default.
+        # pocket-tts is CPU-first (~100M params). Fastest configs measured (see
+        # ACCELERATION.md): CUDA eager > int8 CPU > fp32 CPU. On a CUDA torch
+        # build the model runs on GPU automatically (POCKET_TTS_DEVICE=cpu opts
+        # out); on CPU, int8 dynamic quantization is ~1.6x faster than fp32
+        # (POCKET_TTS_QUANTIZE=0 opts out). POCKET_TTS_THREADS overrides the
+        # library's single-thread default.
         threads = int(os.environ.get("POCKET_TTS_THREADS", "0"))
-        quantize = os.environ.get("POCKET_TTS_QUANTIZE", "1") == "1"
-        self.model = TTSModel.load_model(quantize=quantize)
+        device = os.environ.get("POCKET_TTS_DEVICE", "")
+        if not device:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = device
+        if device == "cuda":
+            self.model = TTSModel.load_model().to("cuda")
+        else:
+            quantize = os.environ.get("POCKET_TTS_QUANTIZE", "1") == "1"
+            self.model = TTSModel.load_model(quantize=quantize)
         if threads > 0:
             torch.set_num_threads(threads)
         self.voice_states = {}
@@ -34,9 +43,14 @@ class Predictor(BasePredictor):
         # Warm the sampler so the first request doesn't pay compile/alloc cost.
         self.model.generate_audio(self.voice_states["alba"], "Warm up.")
 
+    def _to_device(self, state):
+        if self.device == "cuda":
+            return {k: (v.to("cuda") if torch.is_tensor(v) else v) for k, v in state.items()}
+        return state
+
     def _voice_state(self, voice: str):
         if voice not in self.voice_states:
-            self.voice_states[voice] = self.model.get_state_for_audio_prompt(voice)
+            self.voice_states[voice] = self._to_device(self.model.get_state_for_audio_prompt(voice))
         return self.voice_states[voice]
 
     def predict(
@@ -51,7 +65,7 @@ class Predictor(BasePredictor):
     ) -> Path:
         t0 = time.time()
         if voice_sample is not None:
-            state = self.model.get_state_for_audio_prompt(str(voice_sample))
+            state = self._to_device(self.model.get_state_for_audio_prompt(str(voice_sample)))
         else:
             state = self._voice_state(voice)
         audio = self.model.generate_audio(state, text)
