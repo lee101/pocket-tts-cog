@@ -4,6 +4,7 @@ build:
   python_packages:
     - pocket-tts
     - scipy
+    - pydantic>=2 # pocket-tts is pydantic-v2; needs cog >= 0.15 (old cog pins v1)
   system_packages:
     - ffmpeg
 predict: "predict.py:Predictor"

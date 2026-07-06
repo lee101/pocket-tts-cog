@@ -43,11 +43,11 @@ class Predictor(BasePredictor):
         self,
         text: str = Input(description="Text to speak"),
         voice: str = Input(description="Voice", default="alba", choices=VOICES),
-        voice_sample: Path = Input(
+        voice_sample: Path | None = Input(
             description="Optional reference audio (wav/mp3) to clone instead of a named voice",
             default=None,
         ),
-        format: str = Input(description="Output audio format", default="mp3", choices=sorted(FORMATS)),
+        format: str = Input(description="Output audio format", default="mp3", choices=["mp3", "opus", "wav"]),
     ) -> Path:
         t0 = time.time()
         if voice_sample is not None:
