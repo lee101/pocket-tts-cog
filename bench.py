@@ -17,9 +17,10 @@ def main():
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--voice", default="alba")
+    ap.add_argument("--quantize", action="store_true")
     args = ap.parse_args()
 
-    model = TTSModel.load_model()
+    model = TTSModel.load_model(quantize=args.quantize)
     if args.threads > 0:
         torch.set_num_threads(args.threads)
     state = model.get_state_for_audio_prompt(args.voice)
@@ -38,7 +39,7 @@ def main():
         rtfs.append(samples / model.sample_rate / wall)
         first_chunk.append(t_first)
 
-    print(f"threads={torch.get_num_threads()} runs={args.runs}")
+    print(f"threads={torch.get_num_threads()} quantize={args.quantize} runs={args.runs}")
     print(f"rtf: median {statistics.median(rtfs):.2f}x  min {min(rtfs):.2f}x  max {max(rtfs):.2f}x")
     print(f"first chunk: median {statistics.median(first_chunk) * 1000:.0f}ms")
 

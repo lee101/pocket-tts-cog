@@ -21,9 +21,12 @@ FORMATS = {"wav", "mp3", "opus"}
 class Predictor(BasePredictor):
     def setup(self):
         # pocket-tts is CPU-first (~100M params, ~6x realtime on 2 cores).
+        # int8 dynamic quantization measures ~1.6x faster generation (see
+        # ACCELERATION.md); POCKET_TTS_QUANTIZE=0 opts back into fp32.
         # POCKET_TTS_THREADS overrides the library's single-thread default.
         threads = int(os.environ.get("POCKET_TTS_THREADS", "0"))
-        self.model = TTSModel.load_model()
+        quantize = os.environ.get("POCKET_TTS_QUANTIZE", "1") == "1"
+        self.model = TTSModel.load_model(quantize=quantize)
         if threads > 0:
             torch.set_num_threads(threads)
         self.voice_states = {}
