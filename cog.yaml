@@ -6,5 +6,9 @@ build:
   python_requirements: requirements.txt
   system_packages:
     - ffmpeg
+  run:
+    # Bake model weights + all voice embeddings into the image: cold starts
+    # then skip the HuggingFace download (~30s + rate-limit risk) entirely.
+    - python -c "from pocket_tts import TTSModel; m = TTSModel.load_model(); [m.get_state_for_audio_prompt(v) for v in ['alba','anna','azelma','bill_boerst','caro_davy','charles','cosette','eponine','eve','fantine','george','jane','jean','javert','marius','mary','michael','paul','peter_yearsley','stuart_bell','vera','giovanni','lola','juergen','rafael','estelle']]"
 predict: "predict.py:Predictor"
 image: "ghcr.io/lee101/pocket-tts-cog"
