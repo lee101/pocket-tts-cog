@@ -1,0 +1,10 @@
+build:
+  gpu: false
+  python_version: "3.12"
+  python_packages:
+    - pocket-tts
+    - scipy
+  system_packages:
+    - ffmpeg
+predict: "predict.py:Predictor"
+image: "ghcr.io/lee101/pocket-tts-cog"

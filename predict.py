@@ -1,0 +1,67 @@
+import os
+import subprocess
+import tempfile
+import time
+
+import torch
+from cog import BasePredictor, Input, Path
+
+from pocket_tts import TTSModel
+
+VOICES = [
+    "alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette",
+    "eponine", "eve", "fantine", "george", "jane", "jean", "javert", "marius",
+    "mary", "michael", "paul", "peter_yearsley", "stuart_bell", "vera",
+    "giovanni", "lola", "juergen", "rafael", "estelle",
+]
+
+FORMATS = {"wav", "mp3", "opus"}
+
+
+class Predictor(BasePredictor):
+    def setup(self):
+        # pocket-tts is CPU-first (~100M params, ~6x realtime on 2 cores).
+        # POCKET_TTS_THREADS overrides the library's single-thread default.
+        threads = int(os.environ.get("POCKET_TTS_THREADS", "0"))
+        self.model = TTSModel.load_model()
+        if threads > 0:
+            torch.set_num_threads(threads)
+        self.voice_states = {}
+        self._voice_state("alba")
+        # Warm the sampler so the first request doesn't pay compile/alloc cost.
+        self.model.generate_audio(self.voice_states["alba"], "Warm up.")
+
+    def _voice_state(self, voice: str):
+        if voice not in self.voice_states:
+            self.voice_states[voice] = self.model.get_state_for_audio_prompt(voice)
+        return self.voice_states[voice]
+
+    def predict(
+        self,
+        text: str = Input(description="Text to speak"),
+        voice: str = Input(description="Voice", default="alba", choices=VOICES),
+        voice_sample: Path = Input(
+            description="Optional reference audio (wav/mp3) to clone instead of a named voice",
+            default=None,
+        ),
+        format: str = Input(description="Output audio format", default="mp3", choices=sorted(FORMATS)),
+    ) -> Path:
+        t0 = time.time()
+        if voice_sample is not None:
+            state = self.model.get_state_for_audio_prompt(str(voice_sample))
+        else:
+            state = self._voice_state(voice)
+        audio = self.model.generate_audio(state, text)
+        pcm = audio.reshape(-1).to(torch.float32).cpu().numpy()
+        gen_s = time.time() - t0
+        dur_s = len(pcm) / self.model.sample_rate
+        print(f"generated {dur_s:.2f}s audio in {gen_s:.2f}s (rtf {dur_s / max(gen_s, 1e-6):.2f}x)")
+
+        out = tempfile.mktemp(suffix=f".{format}")
+        codec = {"wav": ["pcm_s16le"], "mp3": ["libmp3lame", "-q:a", "2"], "opus": ["libopus", "-b:a", "64k"]}[format]
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(self.model.sample_rate),
+             "-ac", "1", "-i", "-", "-acodec", *codec, out],
+            input=pcm.tobytes(), check=True,
+        )
+        return Path(out)

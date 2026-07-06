@@ -1,0 +1,29 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: replicate/setup-cog@v2
+      - name: Log in to ghcr
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Build
+        run: cog build -t ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:latest
+      - name: Push
+        run: |
+          docker push ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:latest
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            docker tag ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:latest ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:"$tag"
+            docker push ghcr.io/${{ github.repository_owner }}/pocket-tts-cog:"$tag"
+          fi
