@@ -9,7 +9,8 @@ Real-time factor = seconds of audio generated per wall-clock second
 
 | setup | RTF |
 |---|---|
-| RTX 5090 (sm_120, torch 2.11 cu128), eager `model.to("cuda")` | **3.45x** |
+| RTX 5090 (sm_120, torch 2.11 cu128), torch.compile reduce-overhead | **3.45x** |
+| RTX 5090, eager `model.to("cuda")` | 3.28-3.45x |
 | EPYC server CPU, int8 dynamic quant, 1 thread | 1.98x |
 | EPYC server CPU, fp32, 8 threads | 2.64x |
 | EPYC server CPU, fp32, 1 thread (library default) | 0.82x |
@@ -43,6 +44,9 @@ laptop numbers look so good.
 The flow-matching head does many small fixed-shape matmuls per 80ms audio
 frame — skinny GEMMs where cuBLAS launch overhead dominates on sm_120. The
 plan: fuse the flow-head MLP steps with a CuTe DSL kernel + CUDA graphs and
-batch concurrent streams. torch.compile(mode="reduce-overhead") is the cheap
-approximation to try first. Experiments land on a branch once they reproduce;
-contributions welcome.
+batch concurrent streams. torch.compile(mode="reduce-overhead", dynamic=True)
+measured only ~5% over eager (3.45x vs 3.28x) — the Python-driven generation
+loop graph-breaks per frame, so the win has to come from capturing the
+per-frame step as a CUDA graph / fused kernel, not from tracing the whole
+model. Experiments land on a branch once they reproduce; contributions
+welcome.
